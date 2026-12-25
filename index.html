@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>BICOMB-Panorama · 领域全景图</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;margin:0;background:#F5F8FC;color:#1a1a1a}
+.wrap{max-width:860px;margin:0 auto;padding:32px 20px 80px}
+h1{color:#1A5276;font-size:26px;border-bottom:3px solid #2E86C1;padding-bottom:10px}
+.card{background:#fff;border:1px solid #D0DDE8;border-radius:6px;padding:20px 24px;margin:16px 0}
+label{font-weight:bold;color:#1A5276;display:block;margin:10px 0 6px}
+textarea{width:100%;height:84px;font-family:Consolas,monospace;font-size:14px;padding:10px;border:1px solid #B9CCE0;border-radius:4px}
+button{background:#2E86C1;color:#fff;border:none;padding:10px 26px;font-size:15px;border-radius:4px;cursor:pointer;margin-top:12px}
+button:disabled{background:#A9CCE3;cursor:not-allowed}
+.hint{background:#FDF6E3;border-left:4px solid #E6B85C;padding:8px 12px;font-size:13px;margin:8px 0;color:#5a4a1a}
+.count{font-size:15px;margin:10px 0}
+.count b{color:#1A5276;font-size:20px}
+.progress{background:#EDF3F8;border-radius:4px;height:22px;overflow:hidden;margin:10px 0}
+.bar{background:linear-gradient(90deg,#2E86C1,#58A6D6);height:100%;width:0%;transition:width .5s}
+.stage{font-size:14px;color:#1A5276;margin:6px 0}
+.done a{display:inline-block;background:#27AE60;color:#fff;padding:10px 22px;border-radius:4px;text-decoration:none;margin:6px 8px 0 0}
+.dl{font-size:13px;padding:7px 14px!important}
+.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px}
+.stat{background:#EDF3F8;padding:8px;text-align:center;border-radius:4px}
+.stat b{display:block;font-size:18px;color:#1A5276}
+.stat span{font-size:12px;color:#555}
+.opts{display:flex;gap:18px;flex-wrap:wrap;margin-top:8px;font-size:14px}
+.opts label{font-weight:normal;margin:0}
+.err{background:#FDEDEC;border-left:4px solid #E74C3C;padding:8px 12px;color:#943126;margin:8px 0}
+footer{margin-top:40px;color:#707070;font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>BICOMB-Panorama · 领域全景图</h1>
+
+<div class="card" id="step1">
+  <label>第一步 · 选择语料来源（两种方式二选一，下方口径/标签选项对两种方式都生效）</label>
+
+  <div style="border:1px solid #B9CCE0;border-radius:6px;padding:12px 16px;margin:10px 0">
+    <b style="color:#1A5276;font-size:15px">方式一 · 在线检索</b>
+    <span style="color:#555;font-size:13px">—— 适合命中数几百到几千篇的常规检索；几万篇以上耗时长，建议用方式二</span>
+    <textarea id="query" placeholder='例：bibliometric AND 2025/12:2026/12[DP]
+或 ("deep learning"[MeSH Terms]) AND (2024[PDAT])
+建议加字段限定（如 [MeSH Terms]、[DP] 年份）缩小命中规模'></textarea>
+    <div class="opts">
+      <label><input type="radio" name="ap" value="T2" checked> T2 主要主题词·带副主题词（推荐）</label>
+      <label><input type="radio" name="ap" value="T3"> T3 全部·不带副</label>
+      <label><input type="radio" name="ap" value="T4"> T4 全部·带副</label>
+    </div>
+    <div class="opts">
+      <label><input type="checkbox" id="optLabels" checked> 生成 GLM 语义链标签</label>
+      <label><input type="checkbox" id="optHier" checked> 生成层级归类建议</label>
+    </div>
+    <button id="btnSearch" onclick="doSearch()">查询命中数</button>
+    <div id="searchResult"></div>
+  </div>
+
+  <div style="border:1px solid #B9CCE0;border-radius:6px;padding:12px 16px;margin:10px 0">
+    <b style="color:#1A5276;font-size:15px">方式二 · 上传文件直接分析</b>
+    <span style="color:#555;font-size:13px">—— 大语料推荐，跳过在线抓取环节</span><br>
+    <span style="color:#555;font-size:13.5px">① <b>MEDLINE 全记录</b>（最快，零等待）：在 PubMed 网站检索 → <b>Save</b> → Format 选 <b>MEDLINE</b>。注意：PubMed 单次保存上限 1 万条——<br>
+    　· 命中 ≤ 1 万：直接保存上传即可；<br>
+    　· 命中 > 1 万：把检索式按<b>年份/日期分段</b>（如 2020:2022[DP]、2023:2026[DP]），每段各存一个文件，<b>多个文件一起上传</b>（本页支持多选）<br>
+    ② <b>PMID 列表</b>（次快）：.txt 文件每行一个 PMID，自动识别，按列表批量抓取</span><br>
+    <input type="file" id="upfile" accept=".txt,.nbib" multiple style="margin-top:8px">
+    <button onclick="startUploadJob()">上传文件并开始分析（可多选）</button>
+  </div>
+</div>
+
+<div class="card" id="step2" style="display:none">
+  <label>第二步 · 确认抓取（方式一专属，方式二上传后直接进入第三步）</label>
+  <div id="confirmBox"></div>
+</div>
+
+<div class="card" id="step3" style="display:none">
+  <label>第三步 · 后台分析</label>
+  <div class="progress"><div class="bar" id="bar"></div></div>
+  <div class="stage" id="stageText">排队中…</div>
+  <div id="doneBox"></div>
+  <div id="errBox"></div>
+</div>
+
+<footer>BICOMB-Panorama 引擎 v1.3.7 · 方法链：主题词共现网络→Louvain社区检测→K核结构分层→GLM语义链标签（周磊等，2026）<br>
+检索式档案自动落盘于 results/ 目录，全链可复现。GLM 标签与层级归类为大语言模型建议，供人工确认。</footer>
+</div>
+
+<script>
+let jobId = null, pollTimer = null;
+async function doSearch(){
+  const q = document.getElementById("query").value.trim();
+  if(!q) return alert("请输入检索式");
+  const btn = document.getElementById("btnSearch");
+  btn.disabled = true; btn.textContent = "查询中…";
+  document.getElementById("searchResult").innerHTML = "";
+  try{
+    const r = await fetch("/api/search", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({query:q})});
+    const d = await r.json();
+    if(d.error){ document.getElementById("searchResult").innerHTML = `<div class="err">${d.error}</div>`; }
+    else{
+      let hints = (d.hints||[]).map(h=>`<div class="hint">${h}</div>`).join("");
+      document.getElementById("searchResult").innerHTML =
+        `<div class="count">PubMed 命中 <b>${d.count}</b> 篇</div>${hints}
+         <div style="font-size:13px;color:#555">抓取耗时约 ${Math.max(5, Math.round(d.count/350))} 秒（限速合规）${d.count > 30000 ? ' · <b style="color:#B03">命中量较大，建议改用方式二上传 MEDLINE 文件，可跳过抓取环节</b>' : ''}</div>`;
+      document.getElementById("step2").style.display = "block";
+      document.getElementById("confirmBox").innerHTML =
+        `<button onclick="startJob()">确认抓取并生成全景图</button>`;
+    }
+  }catch(e){ document.getElementById("searchResult").innerHTML = `<div class="err">网络错误：${e}</div>`; }
+  btn.disabled = false; btn.textContent = "查询命中数";
+}
+
+async function startJob(){
+  const q = document.getElementById("query").value.trim();
+  const ap = document.querySelector("input[name=ap]:checked").value;
+  const body = {query:q, aperture:ap,
+                labels: document.getElementById("optLabels").checked,
+                hierarchy: document.getElementById("optHier").checked};
+  const r = await fetch("/api/jobs", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+  const d = await r.json();
+  if(d.error) return alert(d.error);
+  jobId = d.job_id;
+  document.getElementById("step3").style.display = "block";
+  pollTimer = setInterval(poll, 1200);
+  poll();
+}
+
+const STAGE_PCT = {fetch:40, corpus:50, network:62, community:72, label:88, report:96};
+
+async function startUploadJob(){
+  const fi = document.getElementById("upfile");
+  if(!fi.files.length) return alert("请先选择 .txt 文件（MEDLINE 全记录或 PMID 列表，可多选）");
+  const fd = new FormData();
+  for(const f of fi.files) fd.append("file", f);
+  fd.append("query", document.getElementById("query").value.trim());
+  fd.append("aperture", document.querySelector("input[name=ap]:checked").value);
+  fd.append("labels", document.getElementById("optLabels").checked);
+  fd.append("hierarchy", document.getElementById("optHier").checked);
+  const btn = event.target;
+  btn.disabled = true; btn.textContent = "上传并分析中…";
+  try{
+    const r = await fetch("/api/jobs_upload", {method:"POST", body: fd});
+    const d = await r.json();
+    if(d.error){ document.getElementById("searchResult").innerHTML = `<div class="err">${d.error}</div>`; btn.disabled=false; btn.textContent="上传文件并开始分析"; return; }
+    jobId = d.job_id;
+    document.getElementById("step3").style.display = "block";
+    pollTimer = setInterval(poll, 1200);
+    poll();
+  }catch(e){ document.getElementById("searchResult").innerHTML = `<div class="err">上传失败：${e}</div>`; }
+  btn.disabled = false; btn.textContent = "上传文件并开始分析";
+}
+
+async function poll(){
+  if(!jobId) return;
+  const r = await fetch("/api/jobs/" + jobId);
+  const d = await r.json();
+  document.getElementById("stageText").textContent =
+    d.message || d.stage || "";
+  document.getElementById("bar").style.width = (STAGE_PCT[d.stage]||5) + "%";
+  if(d.status === "done"){
+    clearInterval(pollTimer);
+    document.getElementById("bar").style.width = "100%";
+    const files = Object.entries(d.files||{}).map(([k,v])=>`<a class="dl done" style="background:#2E86C1" href="${v}" download>${k}</a>`).join("");
+    const s = d.stats||{};
+    document.getElementById("doneBox").innerHTML =
+      `<div class="done"><a href="${d.report}" target="_blank">打开领域全景图报告 →</a>${files}</div>
+       <div class="stats">
+        <div class="stat"><b>${s.n_records}</b><span>入库文献</span></div>
+        <div class="stat"><b>${(s.no_mesh_ratio*100).toFixed(1)}%</b><span>无MeSH占比</span></div>
+        <div class="stat"><b>${s.nodes}</b><span>网络节点</span></div>
+        <div class="stat"><b>${s.edges}</b><span>网络边</span></div>
+        <div class="stat"><b>${s.Q}</b><span>模块度Q</span></div>
+        <div class="stat"><b>${s.n_top}</b><span>Top社区</span></div>
+       </div>`;
+  }
+  if(d.label_warning){
+    clearInterval(pollTimer);
+    document.getElementById("errBox").innerHTML = `<div class="err">${d.label_warning}</div>`;
+  }
+  if(d.status === "error"){
+    clearInterval(pollTimer);
+    document.getElementById("errBox").innerHTML += `<div class="err">出错：${d.message}</div>`;
+  }
+}
+</script>
+</body>
+</html>
